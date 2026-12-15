@@ -597,10 +597,18 @@ class ValidationSuiteChecks(unittest.TestCase):
                         continue
                     Validator = DIALECT_VALIDATORS[dialect]
                     # Valid (optional test) schemas contain regexes which
-                    # aren't valid Python regexes, so skip checking it
+                    # aren't valid Python regexes, so skip checking it. Use a
+                    # copy of the checker so Validator's own one is unchanged.
+                    check_kwargs = {}
                     format_checker = getattr(Validator, "FORMAT_CHECKER", None)
                     if format_checker is not None:
-                        format_checker.checkers.pop("regex", None)
+                        without_regex = jsonschema.FormatChecker(formats=())
+                        without_regex.checkers = {
+                            name: checker
+                            for name, checker in format_checker.checkers.items()
+                            if name != "regex"
+                        }
+                        check_kwargs["format_checker"] = without_regex
 
                     with self.subTest(
                         file=path.name,
@@ -608,7 +616,7 @@ class ValidationSuiteChecks(unittest.TestCase):
                         dialect=dialect,
                     ):
                         try:
-                            Validator.check_schema(schema)
+                            Validator.check_schema(schema, **check_kwargs)
                         except jsonschema.SchemaError as e:
                             self.fail(
                                 f"Schema is invalid under release {dialect} "
@@ -791,7 +799,7 @@ class ValidationSuiteChecks(unittest.TestCase):
                 ]
                 for desc in all_descs:
                     with self.subTest(file=path.name, desc=desc):
-                        self.assertNotRegex(desc, r"\bshould\b")
+                        self.assertNotRegex(desc, r"(?i)\bshould\b")
                         self.assertNotRegex(desc, r"(?i)\btest(s)? that\b")
 
     def test_zzz_summary(self):
